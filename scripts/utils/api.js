@@ -3,9 +3,16 @@
  * Load via <script> BEFORE any page-level script that uses them.
  */
 
-/** Synchronous UX hint; authentication is confirmed by authFetch() with the backend. */
-function isLoggedIn() {
-    return true;
+let adminSessionPromise;
+
+/** Confirm authentication with the backend; cache the result per page. */
+async function isLoggedIn() {
+    if (!adminSessionPromise) {
+        adminSessionPromise = authFetch(`${SERVER_URL}/api/v1/auth/session`)
+            .then((response) => response.ok)
+            .catch(() => false);
+    }
+    return adminSessionPromise;
 }
 
 /** Sends credentials for same-site and cross-origin HttpOnly cookie authentication. */

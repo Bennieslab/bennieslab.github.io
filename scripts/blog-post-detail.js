@@ -1,5 +1,3 @@
-const isAdmin = isLoggedIn();
-
 async function fetchBlogPost(id) {
     try {
         const response = await fetch(`${SERVER_URL}/blog/${id}`);
@@ -36,7 +34,7 @@ async function displayBlogPost() {
     const post = await fetchBlogPost(postId);
 
     if (post) {
-        if (isAdmin) {
+        if (await isLoggedIn()) {
             document.body.appendChild(buildAdminFab('blog', post.id, 'blogs.html'));
         }
 

@@ -1,4 +1,8 @@
-const isAdmin = isLoggedIn();
+let isAdmin = false;
+isLoggedIn().then((authenticated) => {
+    isAdmin = authenticated;
+    if (pager) pager.loadPage(pager.currentPage);
+});
 
 const PAGE_SIZE = 12;
 

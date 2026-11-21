@@ -1,5 +1,3 @@
-const isAdmin = isLoggedIn();
-
 async function fetchProject(id) {
     try {
         const response = await fetch(`${SERVER_URL}/projects/${id}`);
@@ -40,7 +38,7 @@ async function displayProject() {
     const project = await fetchProject(projectId);
 
     if (project) {
-        if (isAdmin) {
+        if (await isLoggedIn()) {
             document.body.appendChild(buildAdminFab('project', project.id, 'projects.html'));
         }
 

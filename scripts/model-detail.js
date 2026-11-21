@@ -5,8 +5,6 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // SERVER_URL and the shared helpers are exposed on window by classic
 // <script> tags loaded before this module (config.js, utils/*, etc).
-const isAdmin = isLoggedIn();
-
 async function fetchModel(id) {
     try {
         const response = await fetch(`${SERVER_URL}/models/${id}`);
@@ -170,7 +168,7 @@ async function displayModel() {
     const model = await fetchModel(modelId);
 
     if (model) {
-        if (isAdmin) {
+        if (await isLoggedIn()) {
             document.body.appendChild(buildAdminFab('model', model.id, 'models.html'));
         }
 

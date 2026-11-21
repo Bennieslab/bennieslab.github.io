@@ -1,5 +1,3 @@
-const isAdmin = isLoggedIn();
-
 async function fetchSkill(id) {
     try {
         const response = await fetch(`${SERVER_URL}/skills/${id}`);
@@ -84,7 +82,7 @@ async function displaySkill() {
     const skill = await fetchSkill(skillId);
 
     if (skill) {
-        if (isAdmin) {
+        if (await isLoggedIn()) {
             document.body.appendChild(buildAdminFab('skill', skill.id, 'skills.html'));
         }
 
