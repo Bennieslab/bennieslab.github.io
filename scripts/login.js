@@ -81,6 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch(`${SERVER_URL}/api/v1/auth/login`, {
                 method: 'POST',
+                credentials: 'include',
                 headers: {
                     'Content-Type': 'application/json',
                 },
@@ -88,11 +89,6 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             if (response.ok) {
-                const data = await response.json();
-                const jwtToken = data.token;
-                
-                localStorage.setItem('jwt_token', jwtToken);
-
                 window.location.href = 'admin.html';
             } else {
                 loginError.style.display = 'block';

@@ -42,17 +42,10 @@ function buildAdminControls(type, id, onDeleted, baseEndpoint) {
         });
         if (!confirmed) return;
 
-        const token = localStorage.getItem('jwt_token');
-        if (!token) {
-            redirectToLogin('Your session has expired. Please log in again.');
-            return;
-        }
-
         try {
             const endpoint = baseEndpoint || `${SERVER_URL}/${type === 'blog' ? 'blog' : type + 's'}/${id}`;
-            const response = await fetch(endpoint, {
+            const response = await authFetch(endpoint, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
 
             if (response.status === 401 || response.status === 403) {
@@ -110,17 +103,10 @@ function buildAdminFab(type, id, redirectPage) {
         });
         if (!confirmed) return;
 
-        const token = localStorage.getItem('jwt_token');
-        if (!token) {
-            redirectToLogin('Your session has expired. Please log in again.');
-            return;
-        }
-
         try {
             const endpoint = `${SERVER_URL}/${type === 'blog' ? 'blog' : type + 's'}/${id}`;
-            const response = await fetch(endpoint, {
+            const response = await authFetch(endpoint, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
 
             if (response.status === 401 || response.status === 403) {

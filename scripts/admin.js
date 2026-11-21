@@ -3,12 +3,13 @@
 let easyMDE;
 
 document.addEventListener('DOMContentLoaded', () => {
-
-    const token = localStorage.getItem('jwt_token');
-    if (!token || !isSessionValid()) {
-        redirectToLogin();
-        return;
-    }
+    authFetch(`${SERVER_URL}/api/v1/auth/session`)
+        .then((response) => {
+            if (!response.ok) {
+                redirectToLogin();
+            }
+        })
+        .catch(() => redirectToLogin());
 
     const mainContentArea = document.querySelector('.admin-main');
     const creationCenterContent = document.getElementById('creation-center-content');
@@ -23,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const deepLinkId = urlParams.get('id');
 
     if (deepLinkType && deepLinkId) {
-        loadItemForDeepEdit(deepLinkType, deepLinkId, token);
+        loadItemForDeepEdit(deepLinkType, deepLinkId);
     } else {
         showTabContent('creation-center');
     }
@@ -61,8 +62,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('logout-button').addEventListener('click', () => {
-        localStorage.removeItem('jwt_token');
-        window.location.href = 'login.html';
+        authFetch(`${SERVER_URL}/api/v1/auth/logout`, { method: 'POST' })
+            .finally(() => {
+                window.location.href = 'login.html';
+            });
     });
 
     const mediaRefreshBtn = document.getElementById('mediaRefreshBtn');
@@ -171,13 +174,12 @@ document.addEventListener('DOMContentLoaded', () => {
             loadMoreBtn.disabled = true;
             loadMoreBtn.textContent = 'Loading…';
 
-            const currentToken = localStorage.getItem('jwt_token');
             const params = new URLSearchParams({ category, limit: String(limit) });
             if (continuationToken) params.set('continuationToken', continuationToken);
 
             try {
-                const response = await fetch(`${SERVER_URL}/media?${params.toString()}`, {
-                    headers: { 'Authorization': `Bearer ${currentToken}` }
+                const response = await authFetch(`${SERVER_URL}/media?${params.toString()}`, {
+                    credentials: 'include'
                 });
 
                 if (response.status === 401 || response.status === 403) {
@@ -290,11 +292,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         if (!confirmed) return;
 
-        const currentToken = localStorage.getItem('jwt_token');
         try {
-            const response = await fetch(`${SERVER_URL}/media?key=${encodeURIComponent(key)}`, {
+            const response = await authFetch(`${SERVER_URL}/media?key=${encodeURIComponent(key)}`, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${currentToken}` }
             });
 
             if (response.status === 401 || response.status === 403) {
@@ -312,12 +312,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function loadItemForDeepEdit(type, id, token) {
+    async function loadItemForDeepEdit(type, id) {
         try {
             const endpoint = `/${getTypeEndpoint(type)}/${id}`;
-            const response = await fetch(`${SERVER_URL}${endpoint}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const response = await authFetch(`${SERVER_URL}${endpoint}`);
 
             if (!response.ok) throw new Error('Failed to fetch item for editing');
 
@@ -502,15 +500,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const listContainer = document.getElementById('skills-checkbox-list');
         if (!listContainer) return;
 
-        const token = localStorage.getItem('jwt_token');
         const existingSkillIds = new Set(
             (itemData && itemData.skills ? itemData.skills : []).map(skill => skill.id)
         );
 
         try {
-            const response = await fetch(`${SERVER_URL}/skills`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const response = await authFetch(`${SERVER_URL}/skills`);
 
             if (!response.ok) throw new Error(`Failed to fetch skills: ${response.status}`);
 
@@ -645,13 +640,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const file = thumbnailUploadInput.files[0];
         const modelUploadInput = document.getElementById('model-upload');
         const modelFile = modelUploadInput ? modelUploadInput.files[0] : null;
-        const token = localStorage.getItem('jwt_token');
-
-        if (!token || !isSessionValid()) {
-            redirectToLogin('You are not logged in. Redirecting to login page.');
-            return;
-        }
-
         if (categoryInput.trim() === "") {
             showAlertDialog({
                 title: 'Missing category',
@@ -682,9 +670,8 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const formData = new FormData();
                 formData.append('file', file);
-                const response = await fetch(`${SERVER_URL}/upload/thumbnail`, {
+                const response = await authFetch(`${SERVER_URL}/upload/thumbnail`, {
                     method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}` },
                     body: formData,
                 });
 
@@ -709,9 +696,8 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const modelFormData = new FormData();
                 modelFormData.append('file', modelFile);
-                const modelResponse = await fetch(`${SERVER_URL}/upload/model`, {
+                const modelResponse = await authFetch(`${SERVER_URL}/upload/model`, {
                     method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}` },
                     body: modelFormData,
                 });
 
@@ -781,9 +767,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const finalEndpoint = itemId ? `${SERVER_URL}${endpoint}/${itemId}` : `${SERVER_URL}${endpoint}`;
 
         try {
-            const response = await fetch(finalEndpoint, {
+            const response = await authFetch(finalEndpoint, {
                 method: method,
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
             });
 
@@ -938,12 +924,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function handleEducationSave() {
-        const token = localStorage.getItem('jwt_token');
-        if (!token || !isSessionValid()) {
-            redirectToLogin('You are not logged in. Redirecting to login page.');
-            return;
-        }
-
         const startDateInput = document.getElementById('education-date-started');
         const endDateInput = document.getElementById('education-date-ended');
         const isCurrentlyHere = document.getElementById('education-currently-here').checked;
@@ -968,7 +948,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         try {
-            await postData('education', payload, token);
+            await postData('education', payload);
         } catch (error) {
             console.error('Education Save Error:', error);
             showToast('Error saving education. Please try again.', 'error');
@@ -976,18 +956,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function handleCertificateSave() {
-        const token = localStorage.getItem('jwt_token');
-        if (!token || !isSessionValid()) {
-            redirectToLogin('You are not logged in. Redirecting to login page.');
-            return;
-        }
         const payload = {
             name: document.getElementById('cert-name').value,
             source: document.getElementById('cert-source').value,
             category: document.getElementById('cert-category').value,
         };
         try {
-            await postData('certificate', payload, token);
+            await postData('certificate', payload);
         } catch (error) {
             console.error('Certificate Save Error:', error);
             showToast('Error saving certificate. Please try again.', 'error');
@@ -995,12 +970,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function handleExperienceSave() {
-        const token = localStorage.getItem('jwt_token');
-        if (!token || !isSessionValid()) {
-            redirectToLogin('You are not logged in. Redirecting to login page.');
-            return;
-        }
-
         const startDateInput = document.getElementById('exp-date-started');
         const endDateInput = document.getElementById('exp-date-ended');
         const isCurrentlyHere = document.getElementById('exp-currently-here').checked;
@@ -1023,14 +992,14 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         try {
-            await postData('experience', payload, token);
+            await postData('experience', payload);
         } catch (error) {
             console.error('Experience Save Error:', error);
             showToast('Error saving experience. Please try again.', 'error');
         }
     }
 
-    async function postData(type, payload, token) {
+    async function postData(type, payload) {
         let endpoint = '';
         if (type === 'education') {
             endpoint = `${SERVER_URL}/education`;
@@ -1048,9 +1017,9 @@ document.addEventListener('DOMContentLoaded', () => {
             : null;
 
         try {
-            const response = await fetch(endpoint, {
+            const response = await authFetch(endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
             });
 
@@ -1074,28 +1043,15 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadManageContent(type) {
         const headerText = `Manage ${type.charAt(0).toUpperCase() + type.slice(1)}`;
         const mainContentArea = document.querySelector('.admin-main');
-        const token = localStorage.getItem('jwt_token');
-
-        if (!token || !isSessionValid()) {
-            redirectToLogin('You are not logged in. Redirecting to login page.');
-            return;
-        }
 
         const handleEditClick = async (event) => {
             const button = event.target;
             const id = button.dataset.id;
             const type = button.dataset.type;
 
-            if (!token || !isSessionValid()) {
-                redirectToLogin('You are not logged in.');
-                return;
-            }
-
             try {
                 const endpoint = `/${getTypeEndpoint(type)}/${id}`;
-                const response = await fetch(`${SERVER_URL}${endpoint}`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
+                const response = await authFetch(`${SERVER_URL}${endpoint}`);
 
                 if (!response.ok) throw new Error('Failed to fetch item for editing');
 
@@ -1124,17 +1080,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!confirmed) return;
 
-            const token = localStorage.getItem('jwt_token');
-            if (!token || !isSessionValid()) {
-                redirectToLogin('You are not logged in.');
-                return;
-            }
-
             try {
                 const endpoint = `/${getTypeEndpoint(type)}/${id}`;
-                const response = await fetch(`${SERVER_URL}${endpoint}`, {
+                const response = await authFetch(`${SERVER_URL}${endpoint}`, {
                     method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${token}` }
                 });
 
                 if (response.ok) {
@@ -1151,9 +1100,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const endpoint = `/${getTypeEndpoint(type)}`;
-            const response = await fetch(`${SERVER_URL}${endpoint}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const response = await authFetch(`${SERVER_URL}${endpoint}`);
 
             if (!response.ok) {
                 if (response.status === 401 || response.status === 403) {
