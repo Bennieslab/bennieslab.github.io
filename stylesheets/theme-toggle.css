@@ -284,6 +284,49 @@ html[data-theme="dark"] .content-table-wrapper th {
     color: #d4d8dd;
 }
 
+/* ── Rendered markdown: embedded iframes (YouTube, etc.) ──────────────── */
+.post-content-rendered iframe,
+.project-content-rendered iframe,
+.model-content-rendered iframe,
+.skill-content-rendered iframe,
+.editor-preview iframe,
+.editor-preview-side iframe {
+    display: block;
+    max-width: 100%;
+    margin: 24px auto;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+    background-color: #000;
+}
+
+.post-content-rendered iframe[src*="youtube.com/embed"],
+.post-content-rendered iframe[src*="youtube-nocookie.com/embed"],
+.project-content-rendered iframe[src*="youtube.com/embed"],
+.project-content-rendered iframe[src*="youtube-nocookie.com/embed"],
+.model-content-rendered iframe[src*="youtube.com/embed"],
+.model-content-rendered iframe[src*="youtube-nocookie.com/embed"],
+.skill-content-rendered iframe[src*="youtube.com/embed"],
+.skill-content-rendered iframe[src*="youtube-nocookie.com/embed"],
+.editor-preview iframe[src*="youtube.com/embed"],
+.editor-preview iframe[src*="youtube-nocookie.com/embed"],
+.editor-preview-side iframe[src*="youtube.com/embed"],
+.editor-preview-side iframe[src*="youtube-nocookie.com/embed"] {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+}
+
+html[data-theme="dark"] .post-content-rendered iframe,
+html[data-theme="dark"] .project-content-rendered iframe,
+html[data-theme="dark"] .model-content-rendered iframe,
+html[data-theme="dark"] .skill-content-rendered iframe,
+html[data-theme="dark"] .editor-preview iframe,
+html[data-theme="dark"] .editor-preview-side iframe {
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    outline: 1px solid #2b3038;
+}
+
 html[data-theme="dark"] .project-properties {
     border-color: #2b3038;
 }
