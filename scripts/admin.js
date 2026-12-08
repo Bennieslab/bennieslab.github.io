@@ -1149,8 +1149,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function getPinBadgeHtml() {
-        const span = createPinBadge();
-        return span.innerHTML;
+        return window.getPinBadgeHtml();
     }
 
 });

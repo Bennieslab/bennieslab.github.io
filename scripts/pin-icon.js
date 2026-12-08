@@ -1,13 +1,15 @@
 (function () {
+    const PIN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+
     window.createPinBadge = function createPinBadge() {
         const badge = document.createElement('span');
         badge.className = 'pin-badge';
         badge.setAttribute('aria-hidden', 'true');
-        badge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 3.5 20 14l-3 1-4.5-4.5-4.8 4.8c-.4.4-.6.9-.7 1.5L7 19.5 4.5 22 3 20.5l2.5-2.5.7-.5c.6-.1 1.1-.3 1.5-.7l4.8-4.8L8 7.5l1-3.9.5-.1Z" /></svg>';
+        badge.innerHTML = PIN_SVG;
         return badge;
     };
 
     window.getPinBadgeHtml = function getPinBadgeHtml() {
-        return '<span class="pin-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 3.5 20 14l-3 1-4.5-4.5-4.8 4.8c-.4.4-.6.9-.7 1.5L7 19.5 4.5 22 3 20.5l2.5-2.5.7-.5c.6-.1 1.1-.3 1.5-.7l4.8-4.8L8 7.5l1-3.9.5-.1Z" /></svg></span>';
+        return `<span class="pin-badge" aria-hidden="true">${PIN_SVG}</span>`;
     };
 }());
