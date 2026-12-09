@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showTabContent(tabId);
             updateActiveTab(tab);
             if (tabId === 'media-library') {
-                loadMediaLibrary();
+                loadMediaLibrary(false);
             }
         });
     });
@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const mediaRefreshBtn = document.getElementById('mediaRefreshBtn');
     if (mediaRefreshBtn) {
-        mediaRefreshBtn.addEventListener('click', () => loadMediaLibrary());
+        mediaRefreshBtn.addEventListener('click', () => loadMediaLibrary(true));
     }
 
     function showTabContent(tabId) {
@@ -108,23 +108,83 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function loadMediaLibrary() {
+    const MEDIA_CACHE_TTL_MS = 5 * 60 * 1000;
+    const mediaCache = {
+        images: null,
+        thumbnails: null,
+        models: null
+    };
+
+    function getPermanentImageUrl(key) {
+        return `${SERVER_URL}/media/image?key=${encodeURIComponent(key)}`;
+    }
+
+    function invalidateMediaCache(category) {
+        if (category && Object.prototype.hasOwnProperty.call(mediaCache, category)) {
+            mediaCache[category] = null;
+        } else {
+            mediaCache.images = null;
+            mediaCache.thumbnails = null;
+            mediaCache.models = null;
+        }
+    }
+
+    function isMediaCacheFresh(category) {
+        const entry = mediaCache[category];
+        return Boolean(entry && (Date.now() - entry.fetchedAt) < MEDIA_CACHE_TTL_MS);
+    }
+
+    async function fetchMediaPage(category, limit, continuationToken) {
+        const params = new URLSearchParams({ category, limit: String(limit) });
+        if (continuationToken) params.set('continuationToken', continuationToken);
+
+        const response = await authFetch(`${SERVER_URL}/media?${params.toString()}`, {
+            credentials: 'include'
+        });
+
+        if (response.status === 401 || response.status === 403) {
+            redirectToLogin();
+            return null;
+        }
+
+        if (!response.ok) throw new Error(`Failed to load ${category}: ${response.status}`);
+        return response.json();
+    }
+
+    async function loadMediaLibrary(forceRefresh = false) {
         const body = document.getElementById('mediaLibraryBody');
         const summary = document.getElementById('mediaLibrarySummary');
         if (!body) return;
 
+        if (!forceRefresh && body.children.length > 0 &&
+                isMediaCacheFresh('images') &&
+                isMediaCacheFresh('thumbnails') &&
+                isMediaCacheFresh('models')) {
+            return;
+        }
+
+        if (forceRefresh) {
+            invalidateMediaCache();
+        }
+
         body.innerHTML = '';
         if (summary) summary.textContent = 'Loading…';
 
+        const imagesSection = buildMediaSection('Post Images', 'images', 'image');
         const thumbnailsSection = buildMediaSection('Thumbnails', 'thumbnails', 'image');
         const modelsSection = buildMediaSection('3D Models', 'models', 'model');
 
+        body.appendChild(imagesSection.element);
         body.appendChild(thumbnailsSection.element);
         body.appendChild(modelsSection.element);
 
-        await Promise.all([thumbnailsSection.loadMore(), modelsSection.loadMore()]);
+        await Promise.all([
+            imagesSection.loadMore(),
+            thumbnailsSection.loadMore(),
+            modelsSection.loadMore()
+        ]);
 
-        if (thumbnailsSection.isEmpty() && modelsSection.isEmpty()) {
+        if (imagesSection.isEmpty() && thumbnailsSection.isEmpty() && modelsSection.isEmpty()) {
             const emptyMsg = document.createElement('p');
             emptyMsg.className = 'coming-soon';
             emptyMsg.textContent = 'No files uploaded yet.';
@@ -135,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     /**
-     * Builds one category section (Thumbnails or 3D Models) that fetches
+     * Builds one category section (Post Images, Thumbnails, or 3D Models) that fetches
      * its own pages from GET /media?category=... independently — each
      * section tracks its own continuationToken, so "Show more" on one
      * never affects the other's position.
@@ -168,40 +228,46 @@ document.addEventListener('DOMContentLoaded', () => {
         loadMoreBtn.textContent = 'Show more';
         section.appendChild(loadMoreBtn);
 
+        function applyPage(files, nextToken, more) {
+            files.forEach(file => grid.appendChild(buildMediaCard(file, kind)));
+            loadedCount += files.length;
+            continuationToken = nextToken;
+            hasMore = more;
+
+            heading.textContent = `${title} (${loadedCount}${hasMore ? '+' : ''})`;
+            if (loadedCount > 0) section.style.display = '';
+
+            loadMoreBtn.disabled = false;
+            loadMoreBtn.textContent = 'Show more';
+            loadMoreBtn.style.display = hasMore ? 'block' : 'none';
+        }
+
         async function loadMore() {
+            if (firstLoad && isMediaCacheFresh(category)) {
+                firstLoad = false;
+                const cached = mediaCache[category];
+                applyPage(cached.files, cached.continuationToken, cached.hasMore);
+                return;
+            }
+
             const limit = firstLoad ? INITIAL_LIMIT : NEXT_LIMIT;
             firstLoad = false;
             loadMoreBtn.disabled = true;
             loadMoreBtn.textContent = 'Loading…';
 
-            const params = new URLSearchParams({ category, limit: String(limit) });
-            if (continuationToken) params.set('continuationToken', continuationToken);
-
             try {
-                const response = await authFetch(`${SERVER_URL}/media?${params.toString()}`, {
-                    credentials: 'include'
-                });
+                const page = await fetchMediaPage(category, limit, continuationToken);
+                if (!page) return;
 
-                if (response.status === 401 || response.status === 403) {
-                    redirectToLogin();
-                    return;
-                }
+                const existing = isMediaCacheFresh(category) ? mediaCache[category].files : [];
+                mediaCache[category] = {
+                    fetchedAt: Date.now(),
+                    files: existing.concat(page.files),
+                    continuationToken: page.nextContinuationToken,
+                    hasMore: page.hasMore
+                };
 
-                if (!response.ok) throw new Error(`Failed to load ${category}: ${response.status}`);
-
-                const page = await response.json();
-                page.files.forEach(file => grid.appendChild(buildMediaCard(file, kind)));
-
-                loadedCount += page.files.length;
-                continuationToken = page.nextContinuationToken;
-                hasMore = page.hasMore;
-
-                heading.textContent = `${title} (${loadedCount}${hasMore ? '+' : ''})`;
-                if (loadedCount > 0) section.style.display = '';
-
-                loadMoreBtn.disabled = false;
-                loadMoreBtn.textContent = 'Show more';
-                loadMoreBtn.style.display = hasMore ? 'block' : 'none';
+                applyPage(page.files, page.nextContinuationToken, page.hasMore);
             } catch (error) {
                 console.error(`Error loading ${category}:`, error);
                 loadMoreBtn.textContent = 'Failed to load — try again';
@@ -260,7 +326,8 @@ document.addEventListener('DOMContentLoaded', () => {
         copyBtn.textContent = 'Copy link';
         copyBtn.addEventListener('click', async () => {
             try {
-                await navigator.clipboard.writeText(file.url);
+                const urlToCopy = kind === 'image' ? getPermanentImageUrl(file.key) : file.url;
+                await navigator.clipboard.writeText(urlToCopy);
                 copyBtn.textContent = 'Copied!';
                 setTimeout(() => { copyBtn.textContent = 'Copy link'; }, 1500);
             } catch (err) {
@@ -305,6 +372,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!response.ok) throw new Error(`Delete failed: ${response.status}`);
 
             cardElement.remove();
+            const category = key.split('/')[0];
+            invalidateMediaCache(category);
             showToast('File deleted.', 'success');
         } catch (error) {
             console.error('Error deleting file:', error);
@@ -528,12 +597,266 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    const IMAGE_MIME_TO_EXT = {
+        'image/png': '.png',
+        'image/jpeg': '.jpg',
+        'image/webp': '.webp',
+        'image/gif': '.gif'
+    };
+
+    async function uploadEditorImage(file, onSuccess, onError) {
+        const mime = (file.type || '').toLowerCase();
+        const ext = IMAGE_MIME_TO_EXT[mime];
+        if (!ext) {
+            const msg = 'Only PNG, JPEG, WebP, or GIF images are supported.';
+            showToast(msg, 'error');
+            onError(msg);
+            return;
+        }
+
+        const originalName = (file.name || '').trim();
+        const hasValidExt = /\.(png|jpe?g|webp|gif)$/i.test(originalName);
+        const uploadFilename = hasValidExt ? originalName : `pasted-${Date.now()}${ext}`;
+
+        const formData = new FormData();
+        formData.append('file', file, uploadFilename);
+
+        try {
+            const response = await authFetch(`${SERVER_URL}/upload/image`, {
+                method: 'POST',
+                body: formData
+            });
+
+            if (response.status === 401 || response.status === 403) {
+                redirectToLogin();
+                return;
+            }
+
+            if (!response.ok) {
+                let errMsg = `Upload failed (${response.status})`;
+                try {
+                    const errBody = await response.json();
+                    if (errBody && errBody.message) errMsg = errBody.message;
+                } catch (_) { /* ignore */ }
+                throw new Error(errMsg);
+            }
+
+            const result = await response.json();
+            invalidateMediaCache('images');
+            onSuccess(getPermanentImageUrl(result.fileUrl));
+            showToast('Image uploaded and inserted.', 'success');
+        } catch (error) {
+            console.error('Editor image upload error:', error);
+            showToast(error.message || 'Could not upload pasted image.', 'error');
+            onError(error.message || 'Image upload failed');
+        }
+    }
+
+    function insertImageIntoEditor(key) {
+        if (!easyMDE || !easyMDE.codemirror) return;
+        const cm = easyMDE.codemirror;
+        const url = getPermanentImageUrl(key);
+        const doc = cm.getDoc();
+        const cursor = doc.getCursor();
+        doc.replaceRange(`![image](${url})`, cursor);
+        cm.focus();
+    }
+
+    function openMediaPickerModal() {
+        const existing = document.getElementById('media-picker-overlay');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'media-picker-overlay';
+        overlay.className = 'media-picker-overlay';
+
+        const modal = document.createElement('div');
+        modal.className = 'media-picker-modal';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-label', 'Insert image from Media Library');
+
+        const header = document.createElement('div');
+        header.className = 'media-picker-header';
+        header.innerHTML = '<h2>Insert Image from Bucket</h2>';
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'media-picker-close';
+        closeBtn.setAttribute('aria-label', 'Close');
+        closeBtn.innerHTML = '&times;';
+        header.appendChild(closeBtn);
+        modal.appendChild(header);
+
+        const tabsRow = document.createElement('div');
+        tabsRow.className = 'media-picker-tabs';
+
+        const categories = [
+            { id: 'images', label: 'Post Images' },
+            { id: 'thumbnails', label: 'Thumbnails' }
+        ];
+
+        const grid = document.createElement('div');
+        grid.className = 'media-picker-grid';
+
+        const statusEl = document.createElement('p');
+        statusEl.className = 'media-picker-status';
+
+        const loadMoreBtn = document.createElement('button');
+        loadMoreBtn.type = 'button';
+        loadMoreBtn.className = 'media-load-more-btn';
+        loadMoreBtn.textContent = 'Show more';
+        loadMoreBtn.style.display = 'none';
+
+        const body = document.createElement('div');
+        body.className = 'media-picker-body';
+        body.appendChild(statusEl);
+        body.appendChild(grid);
+        body.appendChild(loadMoreBtn);
+
+        modal.appendChild(tabsRow);
+        modal.appendChild(body);
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+
+        let activeCategory = 'images';
+        let continuationToken = null;
+        let hasMore = false;
+
+        function close() {
+            document.removeEventListener('keydown', onKeyDown);
+            overlay.remove();
+        }
+
+        function onKeyDown(e) {
+            if (e.key === 'Escape') close();
+        }
+
+        closeBtn.addEventListener('click', close);
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) close();
+        });
+        document.addEventListener('keydown', onKeyDown);
+
+        function appendCards(files) {
+            files.forEach(file => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'media-picker-item';
+                item.title = file.key;
+
+                const img = document.createElement('img');
+                img.src = file.url;
+                img.alt = file.key;
+                img.loading = 'lazy';
+                item.appendChild(img);
+
+                const caption = document.createElement('span');
+                caption.className = 'media-picker-item-name';
+                caption.textContent = file.key.split('/').pop();
+                item.appendChild(caption);
+
+                item.addEventListener('click', () => {
+                    insertImageIntoEditor(file.key);
+                    close();
+                });
+
+                grid.appendChild(item);
+            });
+        }
+
+        async function loadCategory(category, append = false) {
+            activeCategory = category;
+
+            if (!append) {
+                grid.innerHTML = '';
+                continuationToken = null;
+                hasMore = false;
+                loadMoreBtn.style.display = 'none';
+
+                if (isMediaCacheFresh(category)) {
+                    const cached = mediaCache[category];
+                    continuationToken = cached.continuationToken;
+                    hasMore = cached.hasMore;
+                    statusEl.textContent = cached.files.length === 0 ? 'No images in this folder yet.' : '';
+                    appendCards(cached.files);
+                    loadMoreBtn.style.display = hasMore ? 'block' : 'none';
+                    return;
+                }
+            }
+
+            statusEl.textContent = append ? '' : 'Loading…';
+            loadMoreBtn.disabled = true;
+            loadMoreBtn.textContent = 'Loading…';
+
+            try {
+                const limit = append ? 8 : 12;
+                const page = await fetchMediaPage(category, limit, continuationToken);
+                if (!page || activeCategory !== category) return;
+
+                const existing = (append && isMediaCacheFresh(category)) ? mediaCache[category].files : [];
+                mediaCache[category] = {
+                    fetchedAt: Date.now(),
+                    files: existing.concat(page.files),
+                    continuationToken: page.nextContinuationToken,
+                    hasMore: page.hasMore
+                };
+
+                continuationToken = page.nextContinuationToken;
+                hasMore = page.hasMore;
+                statusEl.textContent = mediaCache[category].files.length === 0 ? 'No images in this folder yet.' : '';
+                appendCards(page.files);
+                loadMoreBtn.disabled = false;
+                loadMoreBtn.textContent = 'Show more';
+                loadMoreBtn.style.display = hasMore ? 'block' : 'none';
+            } catch (err) {
+                console.error('Error loading picker media:', err);
+                statusEl.textContent = 'Could not load images.';
+                loadMoreBtn.disabled = false;
+                loadMoreBtn.textContent = 'Try again';
+                loadMoreBtn.style.display = 'block';
+            }
+        }
+
+        categories.forEach(cat => {
+            const tabBtn = document.createElement('button');
+            tabBtn.type = 'button';
+            tabBtn.className = 'media-picker-tab' + (cat.id === activeCategory ? ' is-active' : '');
+            tabBtn.textContent = cat.label;
+            tabBtn.addEventListener('click', () => {
+                tabsRow.querySelectorAll('.media-picker-tab').forEach(b => b.classList.remove('is-active'));
+                tabBtn.classList.add('is-active');
+                loadCategory(cat.id, false);
+            });
+            tabsRow.appendChild(tabBtn);
+        });
+
+        loadMoreBtn.addEventListener('click', () => loadCategory(activeCategory, true));
+        loadCategory(activeCategory, false);
+    }
+
     function initMarkdownEditorAndModal(type, itemId, itemData = null) {
         if (easyMDE) easyMDE.toTextArea();
         easyMDE = new EasyMDE({
             element: document.getElementById('content-body'),
             spellChecker: false,
             forceSync: true,
+            uploadImage: true,
+            imageUploadFunction: uploadEditorImage,
+            toolbar: [
+                'bold', 'italic', 'heading', '|',
+                'quote', 'unordered-list', 'ordered-list', '|',
+                'link', 'image',
+                {
+                    name: 'media-picker',
+                    action: () => openMediaPickerModal(),
+                    className: 'fa fa-folder-open',
+                    title: 'Insert image from Media Library'
+                },
+                '|',
+                'preview', 'side-by-side', 'fullscreen', '|',
+                'guide'
+            ]
         });
 
         const saveButton = document.getElementById('save-content-button');
@@ -683,6 +1006,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!response.ok) throw new Error(`File upload failed: ${response.status}`);
                 const result = await response.json();
                 thumbnailUrl = result.fileUrl;
+                invalidateMediaCache('thumbnails');
             } catch (error) {
                 console.error('Upload Error:', error);
                 showToast('Error uploading thumbnail. Please try again.', 'error');
@@ -709,6 +1033,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!modelResponse.ok) throw new Error(`Model upload failed: ${modelResponse.status}`);
                 const modelResult = await modelResponse.json();
                 modelFileKey = modelResult.fileUrl;
+                invalidateMediaCache('models');
             } catch (error) {
                 console.error('Model Upload Error:', error);
                 showToast('Error uploading 3D model file. Please try again.', 'error');

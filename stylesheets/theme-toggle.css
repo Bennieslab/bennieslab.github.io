@@ -569,6 +569,46 @@ html[data-theme="dark"] .media-library-summary {
     color: #7f8894;
 }
 
+html[data-theme="dark"] .media-picker-modal {
+    background: #1b1f26;
+    color: #d4d8dd;
+    border: 1px solid #2b3038;
+}
+
+html[data-theme="dark"] .media-picker-header,
+html[data-theme="dark"] .media-picker-tabs {
+    border-color: #2b3038;
+}
+
+html[data-theme="dark"] .media-picker-tab {
+    border-color: #2b3038;
+    color: #aeb6c0;
+}
+
+html[data-theme="dark"] .media-picker-tab.is-active {
+    background: #d20a2e;
+    border-color: #d20a2e;
+    color: #fff;
+}
+
+html[data-theme="dark"] .media-picker-item {
+    background: #16191e;
+    border-color: #2b3038;
+}
+
+html[data-theme="dark"] .media-picker-item:hover {
+    border-color: #d20a2e;
+}
+
+html[data-theme="dark"] .media-picker-item img {
+    background: #121418;
+}
+
+html[data-theme="dark"] .media-picker-item-name,
+html[data-theme="dark"] .media-picker-status {
+    color: #8f98a3;
+}
+
 html[data-theme="dark"] .editor-toolbar button,
 html[data-theme="dark"] .editor-toolbar button:hover {
     color: #aeb6c0 !important;
