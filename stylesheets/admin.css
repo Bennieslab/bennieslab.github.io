@@ -841,6 +841,13 @@ html[data-theme="dark"] .nav-hamburger {
     background: #f4f4f4;
 }
 
+.editor-toolbar button.easymde-media-picker-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+}
+
 /* ── In-editor Media Library Picker Modal ──────────────────────────────── */
 .media-picker-overlay {
     position: fixed;

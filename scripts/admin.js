@@ -604,15 +604,39 @@ document.addEventListener('DOMContentLoaded', () => {
         'image/gif': '.gif'
     };
 
-    async function uploadEditorImage(file, onSuccess, onError) {
+    let uploadTokenCounter = 0;
+
+    function replacePlaceholderInCodeMirror(cm, placeholder, replacement) {
+        if (!cm) return;
+        const doc = cm.getDoc();
+        const content = doc.getValue();
+        const idx = content.indexOf(placeholder);
+        if (idx === -1) {
+            if (replacement) {
+                doc.replaceRange(replacement, doc.getCursor());
+            }
+            return;
+        }
+        const from = doc.posFromIndex(idx);
+        const to = doc.posFromIndex(idx + placeholder.length);
+        doc.replaceRange(replacement, from, to);
+    }
+
+    async function handleEditorImageUpload(file) {
+        if (!easyMDE || !easyMDE.codemirror) return;
+
         const mime = (file.type || '').toLowerCase();
         const ext = IMAGE_MIME_TO_EXT[mime];
         if (!ext) {
-            const msg = 'Only PNG, JPEG, WebP, or GIF images are supported.';
-            showToast(msg, 'error');
-            onError(msg);
+            showToast('Only PNG, JPEG, WebP, or GIF images are supported.', 'error');
             return;
         }
+
+        const cm = easyMDE.codemirror;
+        const doc = cm.getDoc();
+        const placeholder = `![Uploading image…](uploading-${++uploadTokenCounter})`;
+        doc.replaceRange(placeholder, doc.getCursor());
+        showToast('Uploading image…', 'info');
 
         const originalName = (file.name || '').trim();
         const hasValidExt = /\.(png|jpe?g|webp|gif)$/i.test(originalName);
@@ -628,6 +652,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             if (response.status === 401 || response.status === 403) {
+                replacePlaceholderInCodeMirror(cm, placeholder, '');
                 redirectToLogin();
                 return;
             }
@@ -643,12 +668,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const result = await response.json();
             invalidateMediaCache('images');
-            onSuccess(getPermanentImageUrl(result.fileUrl));
+            const permanentUrl = getPermanentImageUrl(result.fileUrl);
+            replacePlaceholderInCodeMirror(cm, placeholder, `![image](${permanentUrl})`);
             showToast('Image uploaded and inserted.', 'success');
         } catch (error) {
             console.error('Editor image upload error:', error);
+            replacePlaceholderInCodeMirror(cm, placeholder, '');
             showToast(error.message || 'Could not upload pasted image.', 'error');
-            onError(error.message || 'Image upload failed');
         }
     }
 
@@ -841,8 +867,6 @@ document.addEventListener('DOMContentLoaded', () => {
             element: document.getElementById('content-body'),
             spellChecker: false,
             forceSync: true,
-            uploadImage: true,
-            imageUploadFunction: uploadEditorImage,
             toolbar: [
                 'bold', 'italic', 'heading', '|',
                 'quote', 'unordered-list', 'ordered-list', '|',
@@ -850,13 +874,42 @@ document.addEventListener('DOMContentLoaded', () => {
                 {
                     name: 'media-picker',
                     action: () => openMediaPickerModal(),
-                    className: 'fa fa-folder-open',
+                    className: 'easymde-media-picker-btn',
                     title: 'Insert image from Media Library'
                 },
                 '|',
                 'preview', 'side-by-side', 'fullscreen', '|',
                 'guide'
             ]
+        });
+
+        const pickerBtn = document.querySelector('.editor-toolbar button.easymde-media-picker-btn');
+        if (pickerBtn) {
+            pickerBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+        }
+
+        easyMDE.codemirror.on('paste', (_, event) => {
+            const items = event.clipboardData && event.clipboardData.items;
+            if (!items) return;
+            for (const item of items) {
+                if (item.kind === 'file' && item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file) {
+                        event.preventDefault();
+                        handleEditorImageUpload(file);
+                    }
+                }
+            }
+        });
+
+        easyMDE.codemirror.on('drop', (_, event) => {
+            const files = event.dataTransfer && event.dataTransfer.files;
+            if (!files || files.length === 0) return;
+            const imageFiles = Array.from(files).filter(f => f.type && f.type.startsWith('image/'));
+            if (imageFiles.length > 0) {
+                event.preventDefault();
+                imageFiles.forEach(file => handleEditorImageUpload(file));
+            }
         });
 
         const saveButton = document.getElementById('save-content-button');
